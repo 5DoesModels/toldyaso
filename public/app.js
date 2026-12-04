@@ -148,10 +148,11 @@
 
   function feedView() {
     const todo = needsMe();
-    const open = G.takes.filter(t => t.status === 'open'), done = G.takes.filter(t => t.status !== 'open');
+    const open = G.takes.filter(t => t.status === 'open'), done = G.takes.filter(t => t.status !== 'open' && t.status !== 'deleted'), gone = G.takes.filter(t => t.status === 'deleted');
     shell('', `${todo.length ? `<h2>Waiting on you</h2>${todo.map(takeCard).join('')}` : ''}
       <h2>Open takes</h2>${open.filter(t => !todo.includes(t)).map(takeCard).join('') || `<p class="empty">No open takes yet. Somebody say something dumb.</p>`}
-      ${done.length ? `<h2>Settled</h2>${done.map(takeCard).join('')}` : ''}`);
+      ${done.length ? `<h2>Settled</h2>${done.map(takeCard).join('')}` : ''}
+      ${gone.length ? `<h2>Deleted</h2>${gone.map(t => `<a class="card" style="opacity:.75" href="#/g/${G.group.id}/t/${t.id}"><div class="meta">Deleted by <b>${esc(name(t.deletedBy))}</b> · ${day(t.deletedAt)}</div><div class="take" style="text-decoration:line-through;font-size:17px">${esc(t.text)}</div><div class="meta">Said by ${esc(name(t.authorId))}. Doesn't count for anyone.</div></a>`).join('')}` : ''}`);
   }
 
   function weekView() {
@@ -411,7 +412,8 @@
     const who = arr => arr.map(s => `${esc(name(s.memberId))}${s.memberId === t.authorId ? '' : ` <span class="meta">at ${s.oddsAt}%</span>`}`).join(', ') || '<span class="meta">nobody</span>';
     const settled = t.status === 'hit' || t.status === 'miss';
     let action = '';
-    if (isAuthor && t.verify === 'pending') action = `<div class="ref"><img src="/ref-whistle.svg" alt=""><div><b>${esc(name(t.loggedBy).toUpperCase())} LOGGED THIS FOR YOU</b>Is that what you said?</div></div>
+    if (t.status === 'deleted') action = '';
+    else if (isAuthor && t.verify === 'pending') action = `<div class="ref"><img src="/ref-whistle.svg" alt=""><div><b>${esc(name(t.loggedBy).toUpperCase())} LOGGED THIS FOR YOU</b>Is that what you said?</div></div>
       <div class="pair"><button class="btn" data-v="confirm">Yep, I said it</button><button class="btn blue" data-v="dispute">Dispute it</button></div>`;
     else if (t.verify === 'disputed') action = `<div class="ref"><img src="/ref-flag.svg" alt=""><div><b>UNDER REVIEW</b>${esc(name(t.authorId))} disputes this.${t.disputeNote ? `<div class="quote right" style="color:var(--ink);margin-left:0">“${esc(t.disputeNote)}”</div>` : ''} The group decides: majority wins. Stands ${t.votes.stands} · Strike ${t.votes.strike}</div></div>
       ${isAuthor ? '' : `<div class="pair"><button class="btn ${t.votes.mine === 'stands' ? 'ink' : 'line'}" data-vote="stands">The take stands</button><button class="btn ${t.votes.mine === 'strike' ? 'ink' : 'line'}" data-vote="strike">Strike it</button></div>`}`;
@@ -421,7 +423,9 @@
       <div class="tags">${t.confidence ? `<span class="tag or">${esc(confName(t.confidence))} · ${t.confidence}%</span>` : ''}${t.deadline ? `<span class="tag">settles ${esc(t.deadline)}</span>` : ''}
         ${t.verify === 'confirmed' ? '<span class="tag ok">confirmed</span>' : t.verify === 'self' ? '<span class="tag ok">on the record</span>' : ''}<span class="tag">receipt locked · never edited</span></div>
       ${t.evidence ? `<div class="quote"><b class="meta">Receipt</b><br>“${esc(t.evidence)}”</div>` : ''}
-      ${settled ? `<div class="ref"><img src="/ref-${t.status === 'hit' ? 'td' : 'inc'}.svg" alt=""><div><b>${t.status === 'hit' ? 'TOLD YA SO.' : 'INCOMPLETE.'}</b>${t.status === 'hit' ? 'It hit.' : 'It missed.'} Settled ${day(t.settledAt)} by ${esc(name(t.settledBy))}.</div></div>`
+      ${t.status === 'deleted' ? `<div class="ref"><img src="/ref-flag.svg" alt=""><div><b>DELETED</b>Deleted by ${esc(name(t.deletedBy))} on ${day(t.deletedAt)}. It doesn't count for anyone.</div></div>
+        <div class="pair">${t.deletedBy === G.me.id || G.me.admin ? '<button class="btn line" id="rs">Bring it back</button>' : ''}${G.me.admin ? '<button class="btn red" id="pg">Remove for good</button>' : ''}</div>`
+        : settled ? `<div class="ref"><img src="/ref-${t.status === 'hit' ? 'td' : 'inc'}.svg" alt=""><div><b>${t.status === 'hit' ? 'TOLD YA SO.' : 'INCOMPLETE.'}</b>${t.status === 'hit' ? 'It hit.' : 'It missed.'} Settled ${day(t.settledAt)} by ${esc(name(t.settledBy))}.</div></div>`
         : t.status === 'struck' ? `<div class="ref"><img src="/ref-flag.svg" alt=""><div><b>STRUCK</b>The group voted this off the record.</div></div>`
         : lineBlock(t)}
       <p style="font-size:14px;margin:8px 0"><b class="hot">Riding:</b> ${who(riders)}<br><b class="cold">Fading:</b> ${who(faders)}</p>
@@ -429,7 +433,8 @@
       ${open && !isAuthor && t.verify !== 'disputed' ? `<div class="pair"><button class="btn ${mine?.side === 'ride' ? '' : 'line'}" data-s="ride">${mine?.side === 'ride' ? 'Riding ✓' : 'Ride with it'}</button><button class="btn ${mine?.side === 'fade' ? 'blue' : 'line'}" data-s="fade">${mine?.side === 'fade' ? 'Fading ✓' : 'Fade it'}</button></div>
         ${mine ? '<p class="meta">Switching sides costs 10 heat.</p>' : ''}` : ''}
       ${open && t.verify !== 'disputed' ? `<h2>Settle it</h2><div class="pair"><button class="btn ink" data-r="hit">It hit</button><button class="btn line" data-r="miss">It missed</button></div>` : ''}
-      ${settled && G.me.admin ? `<p style="margin-top:16px"><button class="chip" data-r="reopen">Reopen (admin)</button></p>` : ''}
+      ${settled && (G.me.admin || (t.settledBy === G.me.id && Date.now() - t.settledAt < 864e5)) ? `<button class="btn line" style="margin-top:14px" data-r="undo">Undo: settled by mistake</button>` : ''}
+      ${t.status !== 'deleted' && ([t.authorId, t.loggedBy].includes(G.me.id) || G.me.admin) ? `<button class="btn line" style="margin-top:14px;border-color:var(--red);color:var(--red)" id="del">Delete this take</button><p class="meta">The group will see who deleted it and when. It won't count for anyone.</p>` : ''}
       ${settled ? `<a class="btn" style="margin-top:16px" href="/r/${t.id}" target="_blank" rel="noopener">Open the receipt card</a>` : ''}`;
     const act = async (path, data, msg) => { try { await api(path, data); G = await api('g/' + gid); if (msg) toast(msg); takeView(tid); } catch (x) { toast(x.message); } };
     $app.querySelectorAll('[data-s]').forEach(b => b.onclick = () => act(`t/${tid}/side`, { side: b.dataset.s }, b.dataset.s === 'ride' ? 'Riding.' : 'Fading.'));
@@ -439,10 +444,14 @@
       const note = prompt('What did you actually say? The group will see this.');
       if (note !== null) act(`t/${tid}/verify`, { action: 'dispute', note }, 'Sent to the group for review.');
     });
+    if (window.del) del.onclick = () => { if (confirm('Delete this take? The group will see that you deleted it, and it won\'t count for anyone.')) act(`t/${tid}/delete`, {}, 'Deleted.'); };
+    if (window.rs) rs.onclick = () => act(`t/${tid}/restore`, {}, 'Brought back.');
+    if (window.pg) pg.onclick = async () => { if (!confirm('Remove this take for good? It disappears completely and can\'t be brought back.')) return; try { await api(`t/${tid}/purge`, {}); G = await api('g/' + gid); toast('Removed for good.'); go('#/g/' + gid); } catch (x) { toast(x.message); } };
     $app.querySelectorAll('[data-r]').forEach(b => b.onclick = () => {
       const r = b.dataset.r;
-      if (r !== 'reopen' && !confirm(r === 'hit' ? 'Mark this take as HIT? Everyone gets scored.' : 'Mark this take as MISSED? Everyone gets scored.')) return;
-      act(`t/${tid}/settle`, { result: r }, r === 'hit' ? 'Told ya so.' : r === 'miss' ? 'Incomplete.' : 'Reopened.');
+      if (r === 'undo' && !confirm('Undo the result? The take goes back to open and nobody is scored until it is settled again.')) return;
+      if (r !== 'reopen' && r !== 'undo' && !confirm(r === 'hit' ? 'Mark this take as HIT? Everyone gets scored.' : 'Mark this take as MISSED? Everyone gets scored.')) return;
+      act(`t/${tid}/settle`, { result: r }, r === 'hit' ? 'Told ya so.' : r === 'miss' ? 'Incomplete.' : 'Undone. Back to open.');
     });
     if (t.line == null && t.status === 'open') setLineNow(t, gid);
     else if (window.rl) rl.onclick = () => { rl.disabled = true; rl.textContent = 'Checking the news and markets…'; act(`t/${tid}/line`, {}, 'Line updated.'); };

@@ -205,6 +205,31 @@ async function api(req, env, url, dev) {
       return json({ ok: true, flipped: !!prev });
     }
 
+    if (b === 'delete') {
+      if (take.status === 'deleted') fail(409, 'Already deleted.');
+      if (![take.author_id, take.logged_by].includes(me.id) && !me.is_admin) fail(403, 'Only the person who said it, the person who logged it, or the admin can delete a take.');
+      await db.prepare("UPDATE takes SET status = 'deleted', deleted_by = ?, deleted_at = ? WHERE id = ?").bind(me.id, now(), id).run();
+      return json({ ok: true });
+    }
+    if (b === 'restore') {
+      if (take.status !== 'deleted') fail(409, 'This take is not deleted.');
+      if (take.deleted_by !== me.id && !me.is_admin) fail(403, 'Only the person who deleted it or the admin can bring it back.');
+      await db.prepare("UPDATE takes SET status = 'open', settled_at = NULL, settled_by = NULL, deleted_by = NULL, deleted_at = NULL WHERE id = ?").bind(id).run();
+      return json({ ok: true });
+    }
+    if (b === 'purge') {
+      if (!me.is_admin) fail(403, 'Only the group admin can remove a take for good.');
+      if (take.status !== 'deleted') fail(409, 'Delete the take first.');
+      await db.batch([
+        db.prepare('DELETE FROM line_history WHERE take_id = ?').bind(id),
+        db.prepare('DELETE FROM sides WHERE take_id = ?').bind(id),
+        db.prepare('DELETE FROM votes WHERE take_id = ?').bind(id),
+        db.prepare('DELETE FROM takes WHERE id = ?').bind(id),
+      ]);
+      return json({ ok: true });
+    }
+    if (take.status === 'deleted') fail(409, 'This take was deleted.');
+
     if (b === 'verify') {
       if (take.author_id !== me.id) fail(403, 'Only the person who said it can confirm or dispute it.');
       if (v !== 'pending') fail(409, 'This take is already locked in.');
@@ -236,8 +261,9 @@ async function api(req, env, url, dev) {
       return json({ ok: true });
     }
     if (b === 'settle') {
-      if (d.result === 'reopen') {
-        if (!me.is_admin) fail(403, 'Only the group admin can reopen a take.');
+      if (d.result === 'reopen' || d.result === 'undo') {
+        const mine = take.settled_by === me.id && now() - (take.settled_at || 0) < 24 * 3600e3;
+        if (!mine && !me.is_admin) fail(403, 'Only the person who settled it (within 24 hours) or the admin can undo it.');
         await db.prepare("UPDATE takes SET status = 'open', settled_at = NULL, settled_by = NULL WHERE id = ? AND status IN ('hit','miss')").bind(id).run();
         return json({ ok: true });
       }
@@ -305,7 +331,7 @@ async function groupView(db, gid, me) {
     return {
       id: t.id, authorId: t.author_id, loggedBy: t.logged_by, where: t.said_where, text: t.text, evidence: t.evidence,
       confidence: t.confidence, deadline: t.deadline, verify: v, disputeNote: t.dispute_note, status: t.status,
-      createdAt: t.created_at, settledAt: t.settled_at, settledBy: t.settled_by,
+      createdAt: t.created_at, settledAt: t.settled_at, settledBy: t.settled_by, deletedBy: t.deleted_by, deletedAt: t.deleted_at,
       odds: groupOdds(ss.filter(s => s.member_id !== t.author_id)),
       line: t.line, lineSource: t.line_source, lineNote: t.line_note, lineAt: t.line_at,
       lineLinks: (() => { try { return JSON.parse(t.line_links || '[]'); } catch { return []; } })(),
