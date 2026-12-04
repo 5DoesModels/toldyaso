@@ -201,7 +201,7 @@ async function api(req, env, url, dev) {
       const prev = await db.prepare('SELECT side, flips FROM sides WHERE take_id = ? AND member_id = ?').bind(id, me.id).first();
       if (prev && prev.side === d.side) return json({ ok: true });
       const odds = take.line ?? 50; // priced at the real-world line when you pick
-      if (prev) await db.prepare('UPDATE sides SET side = ?, odds_at = ?, flips = flips + 1 WHERE take_id = ? AND member_id = ?').bind(d.side, odds, id, me.id).run();
+      if (prev) await db.prepare('UPDATE sides SET side = ?, odds_at = ?, flips = flips + 1, created_at = ? WHERE take_id = ? AND member_id = ?').bind(d.side, odds, now(), id, me.id).run();
       else await db.prepare('INSERT INTO sides (take_id, member_id, side, odds_at, created_at) VALUES (?,?,?,?,?)').bind(id, me.id, d.side, odds, now()).run();
       return json({ ok: true, flipped: !!prev });
     }
@@ -343,7 +343,7 @@ async function groupView(db, gid, me) {
       line: t.line, lineSource: t.line_source, lineNote: t.line_note, lineAt: t.line_at,
       lineLinks: (() => { try { return JSON.parse(t.line_links || '[]'); } catch { return []; } })(),
       history: hist.results.filter(h => h.take_id === t.id).map(h => [h.at, h.line]),
-      sides: ss.map(s => ({ memberId: s.member_id, side: s.side, oddsAt: s.odds_at, flips: s.flips })),
+      sides: ss.map(s => ({ memberId: s.member_id, side: s.side, oddsAt: s.odds_at, flips: s.flips, at: s.created_at })),
       votes: { stands: tv.filter(x => x.vote === 'stands').length, strike: tv.filter(x => x.vote === 'strike').length, mine: tv.find(x => x.member_id === me.id)?.vote || null },
     };
   });

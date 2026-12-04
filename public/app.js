@@ -8,6 +8,13 @@
   const day = ms => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   const confName = c => (CONF.find(x => x[0] === c) || [])[1];
   let G = null; // last loaded group view
+  const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+  function applyTheme(t) {
+    if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
+    const dark = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#121110' : '#F6F3EC');
+  }
+  applyTheme(store.get('tys-theme') || 'auto');
   const COLORS = ['#14130F', '#E2531A', '#2563EB', '#1F7A45', '#7C3AED', '#B42318', '#B7791F', '#0E7490'];
   const ICON = {
     football: '<ellipse cx="12" cy="12" rx="9" ry="5.5" transform="rotate(-40 12 12)"/><path d="M9.5 14.5l5-5M10.5 11.5l2 2M12 10l2 2"/>',
@@ -120,7 +127,7 @@
     const gid = G.group.id;
     const tab = (k, label) => `<a href="#/g/${gid}${k ? '/' + k : ''}" ${active === k ? 'aria-current="page"' : ''}>${label}</a>`;
     $app.innerHTML = `<header class="top">${brand('#/g/' + gid)}<span style="display:flex;align-items:center"><a class="iconbtn" href="#/" aria-label="Switch group">${esc(G.group.name)} ▾</a><a class="iconbtn" href="#/g/${gid}/settings" aria-label="Settings and how it works"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a></span></header>
-      <nav class="tabs">${tab('', 'Takes')}${tab('debates', 'Debates')}${tab('week', 'This week')}${tab('board', 'Hot &amp; cold')}${tab('members', 'Members')}${tab('how', 'How it works')}</nav>
+      <nav class="tabs">${tab('', 'Takes')}${tab('week', 'This week')}${tab('debates', 'Debates')}${tab('board', 'Hot &amp; cold')}${tab('members', 'Members')}${tab('how', 'How it works')}</nav>
       ${inner}${fab === true ? `<a class="btn fab" href="#/g/${gid}/new">Log a take</a>` : fab || ''}`;
   }
 
@@ -139,7 +146,7 @@
       <div class="meta"><b style="color:${settled ? '#F6F3EC' : 'var(--ink)'}">${esc(name(t.authorId))}</b> · ${day(t.createdAt)}${t.deadline ? ' · settles ' + esc(fmtDay(t.deadline)) : ''}</div>
       <div class="take">${esc(t.text)}</div>
       ${settled ? `<div class="meta" style="font-size:15px"><b style="color:${t.status === 'hit' ? '#FF8A5B' : '#8FB0FF'}">${t.status === 'hit' ? 'Told ya so.' : 'Incomplete.'}</b> ${t.status === 'hit' ? 'It hit.' : 'It missed.'}</div>`
-        : `<div class="row"><div><div class="big">${t.line != null ? t.line + '%' : '…'}</div><div class="meta">${lineLabel(t)}</div></div><div class="tags"><span class="tag or">${riders} riding</span><span class="tag bl">${faders} fading</span>${mine ? `<span class="tag ${mine.side === 'ride' ? 'or' : 'bl'}">you: ${mine.side === 'ride' ? 'riding' : 'fading'}</span>` : ''}</div></div>`}
+        : `<div class="row"><div><div style="display:flex;align-items:center;gap:10px"><span class="big">${t.line != null ? t.line + '%' : '…'}</span>${mini(t)}${move(t)}</div><div class="meta">${lineLabel(t)}</div></div><div class="tags"><span class="tag or">${riders} riding</span><span class="tag bl">${faders} fading</span>${mine ? `<span class="tag ${mine.side === 'ride' ? 'or' : 'bl'}">you: ${mine.side === 'ride' ? 'riding' : 'fading'}</span>` : ''}</div></div>`}
       ${tags.length ? `<div class="tags" style="margin-top:10px">${tags.join('')}</div>` : ''}</a>`;
   }
 
@@ -226,14 +233,47 @@
     };
   }
 
+  function move(t) {
+    const h = t.history || []; if (h.length < 2) return '';
+    const d = h[h.length - 1][1] - h[0][1]; if (!d) return '';
+    return `<span style="font-weight:700;font-size:13px;color:${d > 0 ? 'var(--or-ink)' : 'var(--bl-ink)'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d)}</span>`;
+  }
   function lineLabel(t) {
     return t.line == null ? 'setting the line…' : t.lineSource === 'market' ? 'real-world odds · market' : "real-world odds · the Ref's line";
   }
-  function spark(h) {
-    if (!h || h.length < 2) return '';
-    const W = 320, H = 70, xs = h.map(p => p[0]), x0 = Math.min(...xs), x1 = Math.max(...xs) || x0 + 1;
-    const pts = h.map(([x, y]) => `${(((x - x0) / (x1 - x0 || 1)) * W).toFixed(1)},${(H - 4 - (y / 100) * (H - 8)).toFixed(1)}`).join(' ');
-    return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="How the line has moved"><line x1="0" y1="${H / 2}" x2="${W}" y2="${H / 2}" stroke="#E2DCCD" stroke-dasharray="4 4"/><polyline points="${pts}" fill="none" stroke="#E2531A" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+  // The Heat Check chart: the real-world line over time, plus a dot for every friend at the moment (and price) they picked a side.
+  function chart(t) {
+    const h = (t.history || []).slice();
+    if (!h.length) return '';
+    const W = 340, H = 170, L = 30, R = 10, T = 12, B = 22;
+    const end = t.settledAt || Date.now(), start = Math.min(h[0][0], t.createdAt);
+    const span = Math.max(end - start, 3600e3);
+    const X = ms => L + ((ms - start) / span) * (W - L - R), Y = p => T + (1 - p / 100) * (H - T - B);
+    const pts = [[start, h[0][1]], ...h, [end, h[h.length - 1][1]]];
+    let path = `M${X(pts[0][0]).toFixed(1)},${Y(pts[0][1]).toFixed(1)}`;
+    for (let i = 1; i < pts.length; i++) path += ` H${X(pts[i][0]).toFixed(1)} V${Y(pts[i][1]).toFixed(1)}`; // steps: the line only moves when news or a market moves it
+    const area = `${path} V${Y(0)} H${X(start)} Z`;
+    const grid = [0, 25, 50, 75, 100].map(p => `<line x1="${L}" x2="${W - R}" y1="${Y(p)}" y2="${Y(p)}" stroke="var(--grid)" ${p === 50 ? 'stroke-dasharray="4 4"' : ''}/><text x="${L - 6}" y="${Y(p) + 3}" text-anchor="end">${p}</text>`).join('');
+    const fmt = ms => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    const dots = t.sides.map(sd => {
+      const m = member(sd.memberId) || { name: '?' }, x = X(Math.max(start, Math.min(end, sd.at || t.createdAt))), y = Y(sd.oddsAt), c = sd.side === 'ride' ? 'var(--or)' : 'var(--bl)';
+      const ini = m.name.trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+      return `<g><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="9" fill="${c}" stroke="var(--card)" stroke-width="2"/><text x="${x.toFixed(1)}" y="${(y + 3.5).toFixed(1)}" text-anchor="middle" style="fill:#fff;font-size:8.5px;font-weight:800">${esc(ini)}</text><title>${esc(m.name)} ${sd.side === 'ride' ? 'rode' : 'faded'} at ${sd.oddsAt}%</title></g>`;
+    }).join('');
+    const endDot = t.status === 'hit' || t.status === 'miss' ? `<circle cx="${X(end)}" cy="${Y(t.status === 'hit' ? 100 : 0)}" r="6" fill="var(--ink)"/>` : `<circle cx="${X(end)}" cy="${Y(h[h.length - 1][1])}" r="5" fill="var(--or)"/>`;
+    return `<figure class="chart" style="margin:8px 0"><svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Heat check: how the line moved and when each friend picked a side">
+      <defs><linearGradient id="hc" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--or)" stop-opacity=".22"/><stop offset="1" stop-color="var(--or)" stop-opacity="0"/></linearGradient></defs>
+      ${grid}<path d="${area}" fill="url(#hc)"/><path d="${path}" fill="none" stroke="var(--or)" stroke-width="2.5" stroke-linejoin="round"/>${endDot}${dots}
+      <text x="${L}" y="${H - 6}">${fmt(start)}</text><text x="${W - R}" y="${H - 6}" text-anchor="end">${t.settledAt ? fmt(end) : 'now'}</text></svg>
+      <figcaption class="legend"><span><i style="background:var(--or)"></i>Rode it</span><span><i style="background:var(--bl)"></i>Faded it</span><span>Dot height = the line when they picked</span></figcaption></figure>`;
+  }
+  function mini(t) {
+    const h = t.history || [];
+    if (h.length < 2) return '';
+    const xs = h.map(p => p[0]), x0 = Math.min(...xs), x1 = Math.max(...xs);
+    const pts = h.map(([x, y]) => `${(((x - x0) / (x1 - x0 || 1)) * 70).toFixed(1)},${(26 - (y / 100) * 24).toFixed(1)}`).join(' ');
+    const up = h[h.length - 1][1] >= h[0][1];
+    return `<svg class="mini" viewBox="0 0 72 28" width="72" height="28" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${up ? 'var(--or)' : 'var(--bl)'}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
   }
   function lineBlock(t) {
     const r = t.sides.filter(s => s.memberId !== t.authorId && s.side === 'ride').length, f = t.sides.filter(s => s.side === 'fade').length;
@@ -246,7 +286,8 @@
     return `<div style="margin:16px 0 2px"><span class="big" style="font-size:52px">${t.line}%</span> <span class="meta">chance it hits in the real world</span></div>
       <div class="bar"><i style="width:${t.line}%"></i></div>
       <div class="tags" style="margin:6px 0"><span class="tag or">${crazy}</span><span class="tag">${t.lineSource === 'market' ? 'From a prediction market' : "The Ref's line, from the news"}</span></div>
-      <div class="card" style="margin-top:8px"><p style="margin:0 0 6px;font-size:14px">${esc(t.lineNote || '')}</p>${spark(t.history)}
+      ${chart(t)}
+      <div class="card" style="margin-top:8px"><p style="margin:0 0 6px;font-size:14px">${esc(t.lineNote || '')}</p>
         ${(t.lineLinks || []).slice(0, 4).map(l => `<a class="meta" style="display:block;padding:6px 0" href="${esc(l.u)}" target="_blank" rel="noopener">${esc(l.t)} ↗</a>`).join('')}
         <p class="meta" style="margin:6px 0 0">Updated ${t.lineAt ? new Date(t.lineAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''} · re-checked about once a day · the group: ${r} riding, ${f} fading</p>
         <button class="chip" id="rl" style="margin-top:8px">Check the line now</button></div>`;
@@ -331,7 +372,9 @@
   function settingsView() {
     const gid = G.group.id, me = member(G.me.id), look = { color: me.color || '#14130F', icon: me.icon || '' };
     const app = location.origin;
+    const th = store.get('tys-theme') || 'auto';
     shell('settings', `<h1 class="display">Settings</h1>
+      <div class="card"><b>Appearance</b><div class="seg" style="margin-top:10px">${[['auto', 'Match phone'], ['light', 'Light'], ['dark', 'Dark']].map(([k, n]) => `<button class="chip" style="justify-content:center" data-th="${k}" aria-pressed="${th === k}">${n}</button>`).join('')}</div></div>
       <div class="card"><div style="display:flex;align-items:center;gap:12px">${avatar({ ...me, ...look, claimed: true }, true)}<div><b>Your look</b><div class="meta">Pick a color and an icon. Crowns and flames are earned.</div></div></div>
         <label class="lbl">Color</label><div class="chips">${COLORS.map(c => `<button class="sw" data-col="${c}" aria-label="Color ${c}" aria-pressed="${look.color === c}" style="background:${c}"></button>`).join('')}</div>
         <label class="lbl">Icon</label><div class="chips"><button class="chip" data-ic="" aria-pressed="${!look.icon}">Initials</button>${Object.keys(ICON).map(k => `<button class="chip" data-ic="${k}" aria-label="${k}" aria-pressed="${look.icon === k}"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg></button>`).join('')}</div></div>
@@ -351,6 +394,7 @@
       ${G.me.admin ? `<div class="card"><b>Invite link</b><p class="meta">Making a new link turns off the old one. Use it if the link got shared somewhere it shouldn't have.</p><button class="btn line" id="ni">Make a new invite link</button></div>` : ''}
       <button class="btn line" id="lv" style="margin-top:8px">Sign out of this group on this phone</button>
       <p class="meta">Your name and record stay in the group. Open the invite link again to claim it back.</p>`, false);
+    $app.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { store.set('tys-theme', b.dataset.th); applyTheme(b.dataset.th); settingsView(); });
     const save = async patch => { Object.assign(look, patch); try { await api('g/' + gid + '/look', { color: look.color, icon: look.icon || null }); G = await api('g/' + gid); settingsView(); } catch (x) { toast(x.message); } };
     $app.querySelectorAll('[data-col]').forEach(b => b.onclick = () => save({ color: b.dataset.col }));
     $app.querySelectorAll('[data-ic]').forEach(b => b.onclick = () => save({ icon: b.dataset.ic }));
@@ -363,6 +407,7 @@
     shell('how', `<h1 class="display">How it works</h1>
       <div class="card"><b>The line</b><p class="meta">Every take gets a real-world chance of hitting. If a prediction market asks the same question, its price is the line. If not, the Ref reads the latest headlines and sets the line himself, and he can't swing it more than 20 points on a quiet day. Lines are re-checked about once a day, and you can tap "Check the line now." The line, not your friends' votes, decides how crazy a pick is.</p>
       <b>Settling</b><p class="meta">Every take gets a settle date. If you don't set one, the Ref picks it (the day after the game, draft or election). After that date, the Ref checks the news and says whether it hit or missed. Anyone can accept or object. If nobody objects in 24 hours, it locks in. If someone objects, settle it by hand. Mistakes can be undone.</p>
+      <b>The heat check chart</b><p class="meta">Each take's chart shows the line moving over time. The line only steps when news or a market moves it. Every friend shows up as a dot where they got on: orange if they rode, blue if they faded, placed at the line when they picked. Low orange dots are the brave calls.</p>
       <b>Takes</b><p class="meta">Log your own take, or one a friend said, in the group text or in person. Friends don't need to have joined. When they join, they claim their name and keep their record. Takes can't be edited once they're logged.</p>
       <b>Confirm or dispute</b><p class="meta">If you log a take for someone, they can confirm it or dispute it. A dispute goes to a group vote, and the majority decides. No answer in 48 hours and the take stands.</p>
       <b>Ride or fade</b><p class="meta">Ride if you think it hits, fade if you think it misses. Your pick is priced at the line when you make it. The person who said it rides at the first line. Switching sides costs 10 heat.</p>
@@ -433,6 +478,7 @@
         : settled ? `<div class="ref"><img src="/ref-${t.status === 'hit' ? 'td' : 'inc'}.svg" alt=""><div><b>${t.status === 'hit' ? 'TOLD YA SO.' : 'INCOMPLETE.'}</b>${t.status === 'hit' ? 'It hit.' : 'It missed.'} Settled ${day(t.settledAt)} by ${esc(name(t.settledBy))}.</div></div>`
         : t.status === 'struck' ? `<div class="ref"><img src="/ref-flag.svg" alt=""><div><b>STRUCK</b>The group voted this off the record.</div></div>`
         : lineBlock(t)}
+      ${settled ? chart(t) : ''}
       <p style="font-size:14px;margin:8px 0"><b class="hot">Riding:</b> ${who(riders)}<br><b class="cold">Fading:</b> ${who(faders)}</p>
       ${action}
       ${open && !isAuthor && t.verify !== 'disputed' ? `<div class="pair"><button class="btn ${mine?.side === 'ride' ? '' : 'line'}" data-s="ride">${mine?.side === 'ride' ? 'Riding ✓' : 'Ride with it'}</button><button class="btn ${mine?.side === 'fade' ? 'blue' : 'line'}" data-s="fade">${mine?.side === 'fade' ? 'Fading ✓' : 'Fade it'}</button></div>
