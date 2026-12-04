@@ -1,0 +1,24 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "toldyaso",
+	"main": "src/worker.js",
+	"compatibility_date": "2026-12-01",
+	// Publish at https://toldyaso.<your-subdomain>.workers.dev
+	"workers_dev": true,
+	"preview_urls": false,
+	"assets": {
+		"directory": "./public",
+		"binding": "ASSETS",
+		"not_found_handling": "single-page-application",
+		"run_worker_first": ["/api/*", "/r/*"]
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "toldyaso",
+			"database_id": "dcd4aa3a-e089-4262-b4a4-78c5eb13f392",
+			"migrations_dir": "migrations"
+		}
+	],
+	"observability": { "enabled": true }
+}
