@@ -2,7 +2,7 @@
 
 Your group chat's takes, on the record. Log a take (yours or a friend's), ride or fade it, let the person confirm or dispute it, and settle it when it hits or misses. Heat rewards being right when the group disagreed.
 
-**Status: version 1.** Groups, members who haven't joined yet, logging takes for someone, confirm/dispute with a group vote, ride/fade, confidence levels, settling, heat and badges, and a shareable receipt card (`/r/<take>`).
+**Status: version 1.1.** Groups, members who haven't joined yet, logging takes for someone, confirm/dispute with a group vote, ride/fade, confidence levels, settling, heat and badges, a shareable receipt card (`/r/<take>`), Debates with the Ref (Cloudflare Workers AI, free daily allowance), and Settings with How it works. Group odds don't count the person who said the take.
 
 Coming next: odds that move on their own (markets, stats, nightly news), the Ref's AI verdicts on debates, challenge flags, Take of the Week and the iPhone "Save to Told Ya So" shortcut.
 
