@@ -81,3 +81,5 @@ textarea{resize:vertical;min-height:84px;font-family:'Bricolage Grotesque',sans-
 .sw[aria-pressed=true]{box-shadow:0 0 0 3px var(--ink)}
 .chip svg{display:block}
 .list a{text-decoration:none}
+.prog{height:10px;border-radius:5px;background:#EDE7DA;overflow:hidden}.prog i{display:block;height:100%;width:2%;background:var(--or);border-radius:5px;transition:width .3s linear}
+.steps{list-style:none;padding:0;margin:10px 0 0;font-size:13px;color:#A8A090}.steps li{padding:3px 0}.steps li:before{content:'○ '}.steps li.on{color:var(--ink)}.steps li.on:before{content:'● ';color:var(--or)}

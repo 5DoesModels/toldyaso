@@ -234,7 +234,11 @@
   }
   function lineBlock(t) {
     const r = t.sides.filter(s => s.memberId !== t.authorId && s.side === 'ride').length, f = t.sides.filter(s => s.side === 'fade').length;
-    if (t.line == null) return `<div class="card" style="margin-top:14px"><b>Setting the line…</b><p class="meta" style="margin-bottom:0">The Ref is checking prediction markets and the news for the real-world odds. Refresh in a minute.</p></div>`;
+    if (t.line == null) return `<div class="card" id="setting" style="margin-top:14px"><b>Setting the line…</b>
+      <p class="meta" style="margin:4px 0 10px">Usually takes 15 to 40 seconds. You can leave this page; it finishes either way.</p>
+      <div class="prog" role="progressbar" aria-label="Setting the line" aria-valuemin="0" aria-valuemax="100"><i id="pbar"></i></div>
+      <ol class="steps"><li id="st1">Checking prediction markets</li><li id="st2">Reading the latest headlines</li><li id="st3">The Ref sets the line</li></ol>
+      <p class="err" id="lerr"></p><button class="chip" id="rl" hidden>Try again</button></div>`;
     const crazy = t.line <= 15 ? 'Long shot. Big heat if it hits.' : t.line <= 35 ? 'Bold take.' : t.line >= 85 ? 'Near lock. Not much heat for riding.' : t.line >= 65 ? 'Likely.' : 'Coin flip.';
     return `<div style="margin:16px 0 2px"><span class="big" style="font-size:52px">${t.line}%</span> <span class="meta">chance it hits in the real world</span></div>
       <div class="bar"><i style="width:${t.line}%"></i></div>
@@ -243,6 +247,28 @@
         ${(t.lineLinks || []).slice(0, 4).map(l => `<a class="meta" style="display:block;padding:6px 0" href="${esc(l.u)}" target="_blank" rel="noopener">${esc(l.t)} ↗</a>`).join('')}
         <p class="meta" style="margin:6px 0 0">Updated ${t.lineAt ? new Date(t.lineAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''} · re-checked about once a day · the group: ${r} riding, ${f} fading</p>
         <button class="chip" id="rl" style="margin-top:8px">Check the line now</button></div>`;
+  }
+  const inFlight = {};
+  async function setLineNow(t, gid) {
+    const start = Date.now(), EST = 35000;
+    const tick = () => {
+      const el = document.getElementById('pbar'); if (!el) return;
+      const f = Math.min(0.95, 1 - Math.exp(-(Date.now() - start) / (EST / 2.2)));
+      el.style.width = (f * 100).toFixed(1) + '%'; el.parentElement.setAttribute('aria-valuenow', Math.round(f * 100));
+      ['st1', 'st2', 'st3'].forEach((id, i) => document.getElementById(id)?.classList.toggle('on', f > i * 0.3));
+      if (inFlight[t.id]) requestAnimationFrame(tick);
+    };
+    const retry = () => { const b = document.getElementById('rl'); if (b) { b.hidden = false; b.onclick = () => { b.hidden = true; lerr.textContent = ''; setLineNow(t, gid); }; } };
+    if (inFlight[t.id]) return requestAnimationFrame(tick);
+    inFlight[t.id] = true; requestAnimationFrame(tick);
+    try {
+      await api(`t/${t.id}/line`, {});
+      G = await api('g/' + gid);
+      if (location.hash.endsWith('/t/' + t.id)) { const b = document.getElementById('pbar'); if (b) b.style.width = '100%'; setTimeout(() => takeView(t.id), 250); }
+      toast('The line is set.');
+    } catch (x) {
+      if (document.getElementById('lerr')) { lerr.textContent = x.message; retry(); }
+    } finally { delete inFlight[t.id]; }
   }
   function oddsWhy(t) {
     const others = t.sides.filter(s => s.memberId !== t.authorId), r = others.filter(s => s.side === 'ride').length, f = others.length - r;
@@ -418,7 +444,8 @@
       if (r !== 'reopen' && !confirm(r === 'hit' ? 'Mark this take as HIT? Everyone gets scored.' : 'Mark this take as MISSED? Everyone gets scored.')) return;
       act(`t/${tid}/settle`, { result: r }, r === 'hit' ? 'Told ya so.' : r === 'miss' ? 'Incomplete.' : 'Reopened.');
     });
-    if (window.rl) rl.onclick = () => { rl.disabled = true; rl.textContent = 'Checking the news and markets…'; act(`t/${tid}/line`, {}, 'Line updated.'); };
+    if (t.line == null && t.status === 'open') setLineNow(t, gid);
+    else if (window.rl) rl.onclick = () => { rl.disabled = true; rl.textContent = 'Checking the news and markets…'; act(`t/${tid}/line`, {}, 'Line updated.'); };
     sh.onclick = async () => {
       const url = settled ? `${location.origin}/r/${t.id}` : location.href;
       const text = `${name(t.authorId)}: "${t.text}"`;

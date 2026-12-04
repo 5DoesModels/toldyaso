@@ -151,8 +151,6 @@ async function api(req, env, url, dev) {
           .bind(tid, id, author.id, me.id, self ? 'app' : where, text, clean(d.evidence, 400) || null, conf, deadline, self ? 'self' : 'pending', t),
         db.prepare('INSERT INTO sides (take_id, member_id, side, odds_at, created_at) VALUES (?,?,?,?,?)').bind(tid, author.id, 'ride', 50, t),
       ]);
-      const fresh = await db.prepare('SELECT * FROM takes WHERE id = ?').bind(tid).first();
-      globalThis.__ctx?.waitUntil(setLine(env, fresh).catch(e => console.error('line', e)));
       return json({ id: tid });
     }
     if (b === 'look') {
@@ -232,8 +230,9 @@ async function api(req, env, url, dev) {
 
     if (b === 'line') {
       if (take.status !== 'open') fail(409, 'This take is settled.');
-      if (take.line_at && now() - take.line_at < 3600e3) fail(429, 'The line was updated in the last hour.');
-      await setLine(env, take);
+      if (take.line != null && take.line_at && now() - take.line_at < 3600e3) fail(429, 'The line was updated in the last hour.');
+      const ok = await setLine(env, take).catch(e => (console.error('line', e), false));
+      if (!ok) fail(502, "The Ref couldn't set a line right now. Try again in a minute.");
       return json({ ok: true });
     }
     if (b === 'settle') {
@@ -400,7 +399,7 @@ function sameQuestion(take, q) {
 }
 const NEGATED = /\b(not|no|never|won'?t|doesn'?t|don'?t|miss(es)?|lose[sd]?|fail[s]?)\b/i;
 async function setLine(env, t) {
-  if (!t || t.status !== 'open' || !env.AI) return;
+  if (!t || t.status !== 'open' || !env.AI) return false;
   const q = queries(t.text);
   const [news, mk] = await Promise.all([headlines(q.news).catch(() => []), markets(q.market).catch(() => [])]);
   const today = new Date().toISOString().slice(0, 10);
@@ -420,7 +419,7 @@ Reply with ONLY JSON: {"market": <number or null>, "match": "yes" or "no", "chan
       if (m) { v = JSON.parse(m[0]); break; }
     } catch (e) { console.error('line ai', model, e); }
   }
-  if (!v) return;
+  if (!v) { await env.DB.prepare('UPDATE takes SET line_at = ? WHERE id = ? AND line IS NULL').bind(now(), t.id).run(); return false; } // try again later, don't loop
   let line, source, links = [];
   const mi = v.market === null || v.market === undefined || v.market === '' ? -1 : +v.market;
   const opposite = String(v.match).toLowerCase() === 'no';
@@ -429,7 +428,7 @@ Reply with ONLY JSON: {"market": <number or null>, "match": "yes" or "no", "chan
     source = 'market'; links.push({ t: 'Polymarket: ' + mk[mi].q, u: mk[mi].url });
   } else {
     line = Math.round(+v.chance);
-    if (!(line >= 1 && line <= 99)) return;
+    if (!(line >= 1 && line <= 99)) return false;
     source = 'ref';
     if (t.line != null && t.line_source === 'ref') line = Math.max(t.line - 20, Math.min(t.line + 20, line)); // no wild swings on a quiet day
   }
@@ -443,6 +442,7 @@ Reply with ONLY JSON: {"market": <number or null>, "match": "yes" or "no", "chan
   ];
   if (t.line == null) stmts.push(env.DB.prepare('UPDATE sides SET odds_at = ? WHERE take_id = ? AND member_id = ?').bind(line, t.id, t.author_id)); // the person who said it is priced at the first line
   await env.DB.batch(stmts);
+  return true;
 }
 
 // ---------- The Ref (Cloudflare Workers AI, free daily allowance) ----------
