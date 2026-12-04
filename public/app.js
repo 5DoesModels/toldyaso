@@ -40,7 +40,8 @@
   }
   const go = h => { if (location.hash === h) route(); else location.hash = h; };
   const brand = (href = '#/') => `<a class="brand" href="${href}"><img src="/ref-td.svg" alt=""><span>Told Ya So<span class="dot">.</span></span></a>`;
-  const name = id => G?.members.find(m => m.id === id)?.name || 'Someone';
+  const name = id => id === 'ref' ? 'the Ref' : G?.members.find(m => m.id === id)?.name || 'Someone';
+  const fmtDay = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
 
   // ---------- router ----------
   async function route() {
@@ -133,8 +134,9 @@
     if (t.verify === 'disputed') tags.push('<span class="tag bl">disputed · under review</span>');
     if (t.confidence) tags.push(`<span class="tag or">${esc(confName(t.confidence))}</span>`);
     if (t.status === 'struck') tags.push('<span class="tag">struck</span>');
+    if (t.status === 'open' && ['hit', 'miss'].includes(t.proposed)) tags.push(`<span class="tag warn">Ref says ${t.proposed === 'hit' ? 'it hit' : 'it missed'} · review</span>`);
     return `<a class="card ${settled ? 'dark' : ''}" href="#/g/${G.group.id}/t/${t.id}">
-      <div class="meta"><b style="color:${settled ? '#F6F3EC' : 'var(--ink)'}">${esc(name(t.authorId))}</b> · ${day(t.createdAt)}${t.deadline ? ' · settles ' + esc(t.deadline) : ''}</div>
+      <div class="meta"><b style="color:${settled ? '#F6F3EC' : 'var(--ink)'}">${esc(name(t.authorId))}</b> · ${day(t.createdAt)}${t.deadline ? ' · settles ' + esc(fmtDay(t.deadline)) : ''}</div>
       <div class="take">${esc(t.text)}</div>
       ${settled ? `<div class="meta" style="font-size:15px"><b style="color:${t.status === 'hit' ? '#FF8A5B' : '#8FB0FF'}">${t.status === 'hit' ? 'Told ya so.' : 'Incomplete.'}</b> ${t.status === 'hit' ? 'It hit.' : 'It missed.'}</div>`
         : `<div class="row"><div><div class="big">${t.line != null ? t.line + '%' : '…'}</div><div class="meta">${lineLabel(t)}</div></div><div class="tags"><span class="tag or">${riders} riding</span><span class="tag bl">${faders} fading</span>${mine ? `<span class="tag ${mine.side === 'ride' ? 'or' : 'bl'}">you: ${mine.side === 'ride' ? 'riding' : 'fading'}</span>` : ''}</div></div>`}
@@ -143,7 +145,7 @@
 
   // things that need *me*: confirm/dispute my logged takes, vote on disputes
   function needsMe() {
-    return G.takes.filter(t => (t.authorId === G.me.id && t.verify === 'pending') || (t.verify === 'disputed' && t.authorId !== G.me.id && !t.votes.mine));
+    return G.takes.filter(t => (t.status === 'open' && ['hit', 'miss'].includes(t.proposed)) || (t.authorId === G.me.id && t.verify === 'pending') || (t.verify === 'disputed' && t.authorId !== G.me.id && !t.votes.mine));
   }
 
   function feedView() {
@@ -204,7 +206,7 @@
       <label class="lbl" for="tx">${self ? 'Your take' : 'What ' + esc(name(draft.authorId)) + ' said'}</label>
       <textarea id="tx" maxlength="280" placeholder="Lane Kiffin has a losing record next season">${esc(draft.text || '')}</textarea>
       ${self ? '' : `<label class="lbl" for="ev">Receipt · optional</label><input id="ev" type="text" maxlength="400" placeholder="Paste the exact text, if you have it" value="${esc(draft.evidence || '')}">`}
-      <label class="lbl" for="dl">Settles by · optional</label><input id="dl" type="date" value="${esc(draft.deadline || '')}">
+      <label class="lbl" for="dl">Settles by · optional, the Ref fills it in if you skip it</label><input id="dl" type="date" value="${esc(draft.deadline || '')}">
       <label class="lbl">${self ? 'How sure are you?' : 'How sure was ' + esc(name(draft.authorId)) + '?'} · optional</label>
       <div class="conf">${CONF.map(([v, n]) => `<button type="button" data-c="${v}" aria-pressed="${draft.confidence === v}">${n}<small>${v}%</small></button>`).join('')}</div>
       <div class="ref"><img src="/ref-whistle.svg" alt=""><div><b>THE REF SAYS</b>Make it checkable: who, what and by when. "Kiffin's team finishes 2027 under .500" settles clean. "Kiffin is washed" starts a fight.</div></div>
@@ -360,6 +362,7 @@
   function howView() {
     shell('how', `<h1 class="display">How it works</h1>
       <div class="card"><b>The line</b><p class="meta">Every take gets a real-world chance of hitting. If a prediction market asks the same question, its price is the line. If not, the Ref reads the latest headlines and sets the line himself, and he can't swing it more than 20 points on a quiet day. Lines are re-checked about once a day, and you can tap "Check the line now." The line, not your friends' votes, decides how crazy a pick is.</p>
+      <b>Settling</b><p class="meta">Every take gets a settle date. If you don't set one, the Ref picks it (the day after the game, draft or election). After that date, the Ref checks the news and says whether it hit or missed. Anyone can accept or object. If nobody objects in 24 hours, it locks in. If someone objects, settle it by hand. Mistakes can be undone.</p>
       <b>Takes</b><p class="meta">Log your own take, or one a friend said, in the group text or in person. Friends don't need to have joined. When they join, they claim their name and keep their record. Takes can't be edited once they're logged.</p>
       <b>Confirm or dispute</b><p class="meta">If you log a take for someone, they can confirm it or dispute it. A dispute goes to a group vote, and the majority decides. No answer in 48 hours and the take stands.</p>
       <b>Ride or fade</b><p class="meta">Ride if you think it hits, fade if you think it misses. Your pick is priced at the line when you make it. The person who said it rides at the first line. Switching sides costs 10 heat.</p>
@@ -412,7 +415,9 @@
     const who = arr => arr.map(s => `${esc(name(s.memberId))}${s.memberId === t.authorId ? '' : ` <span class="meta">at ${s.oddsAt}%</span>`}`).join(', ') || '<span class="meta">nobody</span>';
     const settled = t.status === 'hit' || t.status === 'miss';
     let action = '';
-    if (t.status === 'deleted') action = '';
+    if (t.status === 'open' && ['hit', 'miss'].includes(t.proposed)) action = `<div class="ref"><img src="/ref-${t.proposed === 'hit' ? 'td' : 'inc'}.svg" alt=""><div><b>THE REF SAYS: ${t.proposed === 'hit' ? 'IT HIT' : 'IT MISSED'}</b>${esc(t.proposedNote || '')}<br><span style="color:#C9C1AE;font-size:13px">Locks in ${new Date(t.proposedAt + 864e5).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })} unless someone objects.</span></div></div>
+      <div class="pair"><button class="btn ink" data-pr="accept">That's right</button><button class="btn line" data-pr="object">Object</button></div>`;
+    else if (t.status === 'deleted') action = '';
     else if (isAuthor && t.verify === 'pending') action = `<div class="ref"><img src="/ref-whistle.svg" alt=""><div><b>${esc(name(t.loggedBy).toUpperCase())} LOGGED THIS FOR YOU</b>Is that what you said?</div></div>
       <div class="pair"><button class="btn" data-v="confirm">Yep, I said it</button><button class="btn blue" data-v="dispute">Dispute it</button></div>`;
     else if (t.verify === 'disputed') action = `<div class="ref"><img src="/ref-flag.svg" alt=""><div><b>UNDER REVIEW</b>${esc(name(t.authorId))} disputes this.${t.disputeNote ? `<div class="quote right" style="color:var(--ink);margin-left:0">“${esc(t.disputeNote)}”</div>` : ''} The group decides: majority wins. Stands ${t.votes.stands} · Strike ${t.votes.strike}</div></div>
@@ -420,7 +425,7 @@
     $app.innerHTML = `<header class="top"><a class="iconbtn" href="#/g/${gid}" aria-label="Back">‹ Back</a><span class="meta">${esc(G.group.name)}</span><button class="iconbtn" id="sh">Share</button></header>
       <div class="meta"><b style="color:var(--ink)">${esc(name(t.authorId))}</b> said it ${day(t.createdAt)}${t.where !== 'app' ? ' · ' + esc(WHERE[t.where] || '') : ''}${t.authorId !== t.loggedBy ? ' · logged by ' + esc(name(t.loggedBy)) : ''}</div>
       <h1 class="display" style="font-size:30px;line-height:1.1">${esc(t.text)}</h1>
-      <div class="tags">${t.confidence ? `<span class="tag or">${esc(confName(t.confidence))} · ${t.confidence}%</span>` : ''}${t.deadline ? `<span class="tag">settles ${esc(t.deadline)}</span>` : ''}
+      <div class="tags">${t.confidence ? `<span class="tag or">${esc(confName(t.confidence))} · ${t.confidence}%</span>` : ''}${t.deadline ? `<span class="tag">settles ${esc(fmtDay(t.deadline))}${t.deadlineAuto ? ' · set by the Ref' : ''}</span>` : ''}
         ${t.verify === 'confirmed' ? '<span class="tag ok">confirmed</span>' : t.verify === 'self' ? '<span class="tag ok">on the record</span>' : ''}<span class="tag">receipt locked · never edited</span></div>
       ${t.evidence ? `<div class="quote"><b class="meta">Receipt</b><br>“${esc(t.evidence)}”</div>` : ''}
       ${t.status === 'deleted' ? `<div class="ref"><img src="/ref-flag.svg" alt=""><div><b>DELETED</b>Deleted by ${esc(name(t.deletedBy))} on ${day(t.deletedAt)}. It doesn't count for anyone.</div></div>
@@ -444,6 +449,7 @@
       const note = prompt('What did you actually say? The group will see this.');
       if (note !== null) act(`t/${tid}/verify`, { action: 'dispute', note }, 'Sent to the group for review.');
     });
+    $app.querySelectorAll('[data-pr]').forEach(b => b.onclick = () => act(`t/${tid}/proposal`, { action: b.dataset.pr }, b.dataset.pr === 'accept' ? 'Settled.' : 'Objection noted. Settle it by hand.'));
     if (window.del) del.onclick = () => { if (confirm('Delete this take? The group will see that you deleted it, and it won\'t count for anyone.')) act(`t/${tid}/delete`, {}, 'Deleted.'); };
     if (window.rs) rs.onclick = () => act(`t/${tid}/restore`, {}, 'Brought back.');
     if (window.pg) pg.onclick = async () => { if (!confirm('Remove this take for good? It disappears completely and can\'t be brought back.')) return; try { await api(`t/${tid}/purge`, {}); G = await api('g/' + gid); toast('Removed for good.'); go('#/g/' + gid); } catch (x) { toast(x.message); } };
