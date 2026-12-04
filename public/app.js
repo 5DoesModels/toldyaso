@@ -235,7 +235,7 @@
   function lineBlock(t) {
     const r = t.sides.filter(s => s.memberId !== t.authorId && s.side === 'ride').length, f = t.sides.filter(s => s.side === 'fade').length;
     if (t.line == null) return `<div class="card" id="setting" style="margin-top:14px"><b>Setting the line…</b>
-      <p class="meta" style="margin:4px 0 10px">Usually takes 15 to 40 seconds. You can leave this page; it finishes either way.</p>
+      <p class="meta" style="margin:4px 0 10px">Usually takes about 10 to 30 seconds.</p>
       <div class="prog" role="progressbar" aria-label="Setting the line" aria-valuemin="0" aria-valuemax="100"><i id="pbar"></i></div>
       <ol class="steps"><li id="st1">Checking prediction markets</li><li id="st2">Reading the latest headlines</li><li id="st3">The Ref sets the line</li></ol>
       <p class="err" id="lerr"></p><button class="chip" id="rl" hidden>Try again</button></div>`;
@@ -250,7 +250,7 @@
   }
   const inFlight = {};
   async function setLineNow(t, gid) {
-    const start = Date.now(), EST = 35000;
+    const start = Date.now(), EST = 15000;
     const tick = () => {
       const el = document.getElementById('pbar'); if (!el) return;
       const f = Math.min(0.95, 1 - Math.exp(-(Date.now() - start) / (EST / 2.2)));
