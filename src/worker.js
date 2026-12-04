@@ -362,7 +362,8 @@ async function getText(url) {
 }
 async function headlines(q) {
   if (!q) return [];
-  const xml = await getText(`https://news.google.com/rss/search?q=${encodeURIComponent(q)}+when:14d&hl=en-US&gl=US&ceid=US:en`);
+  let xml = await getText(`https://news.google.com/rss/search?q=${encodeURIComponent(q)}+when:14d&hl=en-US&gl=US&ceid=US:en`).catch(() => '');
+  if (!xml.includes('<item>')) xml = await getText(`https://www.bing.com/news/search?q=${encodeURIComponent(q)}&format=rss`).catch(() => ''); // backup source
   const out = [];
   for (const it of xml.split('<item>').slice(1, 9)) {
     const t = (it.match(/<title>([\s\S]*?)<\/title>/) || [])[1], u = (it.match(/<link>([\s\S]*?)<\/link>/) || [])[1], d = (it.match(/<pubDate>([\s\S]*?)<\/pubDate>/) || [])[1];
@@ -389,13 +390,15 @@ async function markets(q) {
 }
 // A market only counts if it's really about the same thing: every name in the take, and most of its key words.
 function sameQuestion(take, q) {
-  const norm = x => x.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length > 2 && !STOP.has(w));
+  const GENERIC = new Set('the will be is are was were has have had of in on at for by with and or this that it its his her their they what who'.split(' '));
+  const norm = x => x.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length > 2 && !GENERIC.has(w)).map(w => w.length > 4 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w);
   const tw = norm(take), qw = new Set(norm(q));
-  const names = (take.match(/\b[A-Z][a-zA-Z.'&-]+/g) || []).map(w => w.toLowerCase().replace(/[^a-z0-9]/g, '')).filter(w => w.length > 2 && !STOP.has(w));
+  const names = (take.match(/\b[A-Z][a-zA-Z.'&-]+/g) || []).map(w => w.toLowerCase().replace(/[^a-z0-9]/g, '')).filter(w => w.length > 2 && !GENERIC.has(w) && !STOP.has(w));
   if (names.some(n => !qw.has(n))) return false;
   const hit = tw.filter(w => qw.has(w)).length;
-  return tw.length > 0 && hit / tw.length >= 0.6;
+  return tw.length > 0 && hit / tw.length >= 0.8;
 }
+const NEGATED = /\b(not|no|never|won'?t|doesn'?t|don'?t|miss(es)?|lose[sd]?|fail[s]?)\b/i;
 async function setLine(env, t) {
   if (!t || t.status !== 'open' || !env.AI) return;
   const q = queries(t.text);
@@ -420,8 +423,9 @@ Reply with ONLY JSON: {"market": <number or null>, "match": "yes" or "no", "chan
   if (!v) return;
   let line, source, links = [];
   const mi = v.market === null || v.market === undefined || v.market === '' ? -1 : +v.market;
-  if (mi >= 0 && mk[mi] && sameQuestion(t.text, mk[mi].q)) {
-    line = String(v.match).toLowerCase() === 'no' ? 100 - mk[mi].yes : mk[mi].yes;
+  const opposite = String(v.match).toLowerCase() === 'no';
+  if (mi >= 0 && mk[mi] && sameQuestion(t.text, mk[mi].q) && (!opposite || NEGATED.test(t.text) !== NEGATED.test(mk[mi].q))) {
+    line = opposite ? 100 - mk[mi].yes : mk[mi].yes;
     source = 'market'; links.push({ t: 'Polymarket: ' + mk[mi].q, u: mk[mi].url });
   } else {
     line = Math.round(+v.chance);
